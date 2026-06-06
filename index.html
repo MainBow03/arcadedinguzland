@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cartoon Grand Prix - Online</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Balsamiq+Sans:wght@700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Balsamiq Sans', cursive;
+            background: linear-gradient(135deg, #1a0b2e, #4b1d52);
+            color: white;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+
+        .cartoon-font { font-family: 'Fredoka One', cursive; }
+
+        .btn {
+            background: linear-gradient(to bottom, #ffcc00, #ff9900);
+            border: 4px solid white;
+            color: white;
+            text-shadow: 2px 2px 0px #d35400, -1px -1px 0 #d35400, 1px -1px 0 #d35400, -1px 1px 0 #d35400, 1px 1px 0 #d35400;
+            transition: transform 0.1s, box-shadow 0.1s, filter 0.2s;
+            box-shadow: 0 8px 0 #d35400, 0 15px 20px rgba(0,0,0,0.4);
+        }
+        .btn:active {
+            transform: translateY(8px);
+            box-shadow: 0 0px 0 #d35400, 0 5px 10px rgba(0,0,0,0.4);
+        }
+        .btn:hover { filter: brightness(1.1); }
+        .btn:disabled { filter: grayscale(1); box-shadow: 0 4px 0 #555; transform: translateY(4px); cursor: not-allowed;}
+
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: radial-gradient(circle at center, rgba(75,29,82,0.8) 0%, rgba(26,11,46,1) 100%);
+            z-index: 10;
+            display: none;
+        }
+        .screen.active { display: flex; }
+
+        .char-card {
+            border: 4px solid transparent;
+            transition: all 0.2s;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(5px);
+        }
+        .char-card.selected {
+            border-color: #ffea00;
+            background: rgba(255,234,0,0.3);
+            transform: scale(1.05);
+            box-shadow: 0 0 20px #ffea00;
+        }
+        .char-card.taken {
+            opacity: 0.5; filter: grayscale(1); pointer-events: none; border-color: red;
+        }
+        
+        .char-img-container {
+            width: 80px; height: 80px; border-radius: 50%; overflow: hidden;
+            border: 3px solid white; background: #ddd;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 2rem;
+        }
+        .char-img { width: 100%; height: 100%; object-fit: cover; }
+
+        canvas {
+            background: #222;
+            border: 6px solid #ffcc00;
+            border-radius: 20px;
+            box-shadow: 0 0 30px rgba(255, 204, 0, 0.5);
+            max-width: 100%; max-height: 100%;
+        }
+
+        #game-ui { position: absolute; top: 10px; left: 10px; right: 10px; display: none; justify-content: space-between; pointer-events: none; z-index: 20; }
+        .hud-panel { background: rgba(0,0,0,0.7); border: 3px solid white; border-radius: 15px; padding: 10px 20px; }
+        #timer { font-size: 2.5rem; color: #ff3366; text-shadow: 2px 2px 0 #fff; animation: pulse 1s infinite alternate; }
+
+        @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.1); } }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+        @keyframes fadeOut { to { opacity: 0; transform: scale(2) translateY(-20px); } }
+        @keyframes popUp { 0% { transform: translateY(50px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+        
+        .podium-step { animation: popUp 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) backwards; }
+        .podium-step:nth-child(1) { animation-delay: 0.6s; }
+        .podium-step:nth-child(2) { animation-delay: 0.9s; }
+        .podium-step:nth-child(3) { animation-delay: 0.3s; }
+
+        #msg-box { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: linear-gradient(45deg, #ff0055, #ff9900); padding: 15px 30px; border-radius: 20px; border: 3px solid white; z-index: 1000; display: none; font-size: 1.5rem; text-shadow: 2px 2px 0 #000; box-shadow: 0 10px 30px rgba(0,0,0,0.5);}
+
+        #live-leaderboard {
+            position: absolute; top: 80px; right: 20px; background: rgba(0,0,0,0.6);
+            border: 2px solid rgba(255,255,255,0.5); border-radius: 10px; padding: 10px;
+            color: white; font-family: 'Fredoka One', cursive; display: none; flex-direction: column; gap: 5px; z-index: 20;
+        }
+        .live-leaderboard-item { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+        
+        input[type="text"] { font-family: 'Fredoka One', cursive; }
+    </style>
+</head>
+<body>
+
+    <div id="msg-box" class="cartoon-font"></div>
+
+    <!-- Schermata 0: Login -->
+    <div id="screen-login" class="screen active">
+        <h1 class="text-6xl cartoon-font mb-8 text-center text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-red-500 to-pink-500" style="filter: drop-shadow(0 5px 2px rgba(0,0,0,0.8));">Cartoon Grand Prix</h1>
+        <div class="bg-white/10 p-8 rounded-3xl border-4 border-white/20 shadow-2xl text-center max-w-md w-full backdrop-blur-md">
+            
+            <div id="login-step">
+                <label class="block text-2xl mb-4 cartoon-font text-yellow-300">Scegli un Nickname</label>
+                <input type="text" id="nickname-input" class="w-full p-4 rounded-xl text-black text-2xl text-center border-4 border-yellow-400 outline-none focus:border-red-500 mb-6" placeholder="Il tuo nome...">
+                <button class="btn cartoon-font text-3xl px-10 py-4 rounded-2xl w-full" onclick="setNickname()">ENTRA</button>
+            </div>
+
+            <div id="room-step" style="display: none;">
+                <h2 class="text-3xl cartoon-font text-green-400 mb-6" id="welcome-name"></h2>
+                <div class="mb-6 p-4 bg-black/40 rounded-xl border border-gray-500">
+                    <button class="btn cartoon-font text-2xl px-6 py-3 rounded-xl w-full mb-4 bg-green-500" onclick="createRoom()">➕ CREA STANZA</button>
+                    <p class="text-sm text-gray-300">Sarai l'Host della partita.</p>
+                </div>
+                <div class="flex items-center gap-4 mb-4">
+                    <hr class="flex-grow border-gray-500"><span class="text-gray-400 font-bold">OPPURE</span><hr class="flex-grow border-gray-500">
+                </div>
+                <div class="p-4 bg-black/40 rounded-xl border border-gray-500">
+                    <input type="text" id="room-code-input" class="w-full p-3 rounded-xl text-black text-2xl text-center font-bold uppercase tracking-widest border-4 border-blue-400 mb-4" placeholder="CODICE" maxlength="5">
+                    <button class="btn cartoon-font text-xl px-6 py-3 rounded-xl w-full bg-blue-500" onclick="joinRoom()">🔗 UNISCITI</button>
+                </div>
+            </div>
+            
+            <div id="loading-firebase" class="mt-4 text-yellow-400 hidden font-bold">Connessione ai server in corso...</div>
+        </div>
+    </div>
+
+    <!-- Schermata 1: Lobby -->
+    <div id="screen-lobby" class="screen">
+        <h1 class="text-5xl cartoon-font mb-4 text-center text-yellow-400">Stanza: <span id="display-room-code" class="text-white tracking-widest bg-black/50 px-4 py-1 rounded-lg border-2 border-dashed border-yellow-400"></span></h1>
+        <div class="flex gap-8 w-full max-w-4xl">
+            <div class="flex-1 bg-white/10 p-6 rounded-3xl border-4 border-white/20 backdrop-blur-md">
+                <h2 class="text-2xl cartoon-font text-green-300 mb-4">Giocatori Connessi (<span id="lobby-count">1</span>)</h2>
+                <ul id="lobby-players-list" class="flex flex-col gap-2 max-h-60 overflow-y-auto"></ul>
+            </div>
+            <div id="host-controls" class="flex-1 bg-black/50 p-6 rounded-3xl border-4 border-red-400 backdrop-blur-md hidden">
+                <h2 class="text-2xl cartoon-font text-red-300 mb-4">👑 Pannello Host</h2>
+                <div class="mb-4">
+                    <label class="block text-lg mb-1 cartoon-font text-yellow-300">Bot da aggiungere (IA)</label>
+                    <input type="range" id="ai-count" min="0" max="11" value="3" class="w-full" oninput="document.getElementById('ai-val').innerText=this.value">
+                    <div class="text-center font-bold text-xl"><span id="ai-val">3</span> Bot</div>
+                </div>
+                <div class="mb-4">
+                    <label class="block text-lg mb-1 cartoon-font text-pink-300">Round</label>
+                    <select id="round-count" class="bg-gray-800 border text-lg p-2 rounded-lg w-full">
+                        <option value="3">3 Round</option>
+                        <option value="5" selected>5 Round</option>
+                        <option value="10">10 Round</option>
+                    </select>
+                </div>
+                <div class="mb-6">
+                    <label class="block text-lg mb-1 cartoon-font text-blue-300">Difficoltà Bot</label>
+                    <select id="ai-difficulty" class="bg-gray-800 border text-lg p-2 rounded-lg w-full">
+                        <option value="easy">Facile</option>
+                        <option value="medium" selected>Normale</option>
+                        <option value="hard">Difficile</option>
+                    </select>
+                </div>
+                <button class="btn cartoon-font text-2xl px-8 py-4 rounded-2xl w-full bg-green-500" onclick="hostStartSelection()">VAI ALLA SELEZIONE!</button>
+            </div>
+            <div id="client-waiting" class="flex-1 flex items-center justify-center bg-black/50 p-6 rounded-3xl border-4 border-gray-400">
+                <h2 class="text-3xl cartoon-font text-gray-300 animate-pulse text-center">In attesa dell'Host...</h2>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schermata 2: Selezione PG -->
+    <div id="screen-char-select" class="screen">
+        <h2 class="text-4xl cartoon-font mb-4 text-yellow-300 drop-shadow-md">Scegli il tuo Personaggio!</h2>
+        <div id="roster" class="flex flex-wrap justify-center gap-4 max-w-5xl overflow-y-auto max-h-[50vh] p-4"></div>
+        <div class="mt-8 text-center">
+            <p id="char-select-status" class="text-xl mb-4 text-green-300 font-bold animate-pulse"></p>
+            <button id="btn-confirm-char" class="btn cartoon-font text-2xl px-10 py-3 rounded-xl" onclick="confirmCharacter()">CONFERMA SCELTA</button>
+            <button id="btn-host-start-game" class="btn cartoon-font text-2xl px-10 py-3 rounded-xl bg-red-500 hidden mt-4" onclick="hostStartGame()">TUTTI PRONTI: INIZIA!</button>
+        </div>
+    </div>
+
+    <!-- Schermata 3: Gioco -->
+    <div id="screen-game" class="screen" style="background: transparent;">
+        <div id="game-ui" class="w-full max-w-6xl mx-auto flex">
+            <div class="hud-panel flex flex-col">
+                <span id="round-text" class="text-xl cartoon-font text-yellow-300">Round 1</span>
+                <span id="minigame-title" class="text-2xl font-bold"></span>
+                <span id="minigame-desc" class="text-sm text-gray-300 max-w-xs"></span>
+            </div>
+            <div class="hud-panel text-center">
+                <div id="timer" class="cartoon-font">30</div>
+            </div>
+        </div>
+
+        <div id="live-leaderboard"></div>
+
+        <div class="relative w-full max-w-5xl aspect-video px-4 mt-20">
+            <canvas id="game-canvas" width="1000" height="562" class="w-full h-full"></canvas>
+            
+            <!-- Controlli Mobile/Tablet (Ora disposti a croce e attivati da JS) -->
+            <div id="mobile-controls" class="fixed bottom-6 left-0 right-0 flex justify-between px-4 sm:px-10 pointer-events-none z-50" style="display: none;">
+                <div class="flex flex-col items-center gap-2 pointer-events-auto">
+                    <button id="btn-up" class="btn w-14 h-14 sm:w-16 sm:h-16 rounded-full text-2xl flex items-center justify-center bg-blue-500/80">▲</button>
+                    <div class="flex gap-12 sm:gap-16">
+                        <button id="btn-left" class="btn w-14 h-14 sm:w-16 sm:h-16 rounded-full text-2xl flex items-center justify-center bg-blue-500/80">◀</button>
+                        <button id="btn-right" class="btn w-14 h-14 sm:w-16 sm:h-16 rounded-full text-2xl flex items-center justify-center bg-blue-500/80">▶</button>
+                    </div>
+                    <button id="btn-down" class="btn w-14 h-14 sm:w-16 sm:h-16 rounded-full text-2xl flex items-center justify-center bg-blue-500/80">▼</button>
+                </div>
+                <div class="flex items-end justify-center pointer-events-auto mb-4">
+                    <button id="btn-action" class="btn w-20 h-20 sm:w-24 sm:h-24 rounded-full text-xl sm:text-2xl flex items-center justify-center bg-red-500/80 cartoon-font">SALTO</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schermata Classifica Parziale -->
+    <div id="screen-standings" class="screen">
+        <h2 class="text-5xl cartoon-font mb-6 text-yellow-400">Classifica Torneo</h2>
+        <div id="standings-list" class="bg-black/60 p-6 rounded-2xl border-2 border-white max-w-2xl w-full flex flex-col gap-2 max-h-[60vh] overflow-y-auto"></div>
+        <div class="mt-6 text-center">
+            <h3 id="standings-wait-msg" class="text-2xl text-gray-300 animate-pulse">In attesa dell'Host...</h3>
+            <button id="btn-host-next" class="btn cartoon-font text-2xl px-8 py-4 rounded-xl hidden" onclick="hostNextRound()">Prossimo Round</button>
+        </div>
+    </div>
+
+    <!-- Schermata Podio Finale -->
+    <div id="screen-podium" class="screen">
+        <h2 class="text-5xl text-yellow-400 mb-8" style="animation: pulse 1s infinite; text-shadow: 0 0 20px rgba(255,215,0,0.8);">🏆 VINCITORI! 🏆</h2>
+        <div class="flex items-end gap-2 md:gap-6 h-72 mb-8">
+            <div class="flex flex-col items-center podium-step">
+                <div id="podium-2-img" class="char-img-container mb-2" style="border-color: silver; width: 70px; height: 70px;"></div>
+                <div class="bg-gray-300 w-24 h-32 flex flex-col justify-start items-center pt-2 rounded-t-lg border-2 border-b-0 border-gray-400 shadow-inner text-black cartoon-font">
+                    <span class="text-3xl text-gray-500">2</span>
+                    <span id="podium-2-score" class="text-lg mt-2 text-gray-800"></span>
+                </div>
+                <div id="podium-2-name" class="mt-2 font-bold text-sm text-center"></div>
+            </div>
+            <div class="flex flex-col items-center z-10 podium-step relative">
+                <div class="absolute -top-10 text-5xl z-20" style="animation: bounce 2s infinite;">👑</div>
+                <div id="podium-1-img" class="char-img-container mb-2 w-28 h-28" style="border-color: gold; box-shadow: 0 0 30px gold;"></div>
+                <div class="bg-yellow-400 w-32 h-48 flex flex-col justify-start items-center pt-2 rounded-t-lg border-2 border-b-0 border-yellow-500 shadow-inner text-black cartoon-font">
+                    <span class="text-5xl text-yellow-600 drop-shadow-md">1</span>
+                    <span id="podium-1-score" class="text-2xl mt-4 text-yellow-900 drop-shadow-sm"></span>
+                </div>
+                <div id="podium-1-name" class="mt-2 font-bold text-xl text-center text-yellow-300"></div>
+            </div>
+            <div class="flex flex-col items-center podium-step">
+                <div id="podium-3-img" class="char-img-container mb-2" style="border-color: #cd7f32; width: 70px; height: 70px;"></div>
+                <div class="bg-orange-400 w-24 h-24 flex flex-col justify-start items-center pt-2 rounded-t-lg border-2 border-b-0 border-orange-500 shadow-inner text-black cartoon-font">
+                    <span class="text-3xl text-orange-700">3</span>
+                    <span id="podium-3-score" class="text-lg mt-2 text-orange-900"></span>
+                </div>
+                <div id="podium-3-name" class="mt-2 font-bold text-sm text-center"></div>
+            </div>
+        </div>
+        <button class="btn cartoon-font text-2xl px-8 py-4 rounded-xl mt-4" onclick="location.reload()">Torna alla Home</button>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Config
+        let firebaseConfig;
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+            firebaseConfig = JSON.parse(__firebase_config);
+        } else {
+            firebaseConfig = {
+              apiKey: "AIzaSyDqBoZTytqNEEyLo5hrZz7KWIztUmdt_Pw",
+              authDomain: "gioco-arcade-online-a-punti.firebaseapp.com",
+              projectId: "gioco-arcade-online-a-punti",
+              storageBucket: "gioco-arcade-online-a-punti.firebasestorage.app",
+              messagingSenderId: "417143437767",
+              appId: "1:417143437767:web:a4a8d17ba32f4d2260c1e2"
+            };
+        }
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        const baseAppId = typeof __app_id !== 'undefined' ? __app_id : 'cartoon-grand-prix';
+        const getRoomPath = (roomId) => {
+            if (typeof __app_id !== 'undefined') return `artifacts/${baseAppId}/public/data/rooms/${roomId}`;
+            return `rooms/${roomId}`; 
+        };
+
+        const CHARACTERS = [
+            { id: 'c1', name: 'Sailor Moon', img: 'https://i.pinimg.com/736x/85/44/43/8544437efa520b046cca57c8331f1f19.jpg', color: '#ff6699', emoji: '🌙' },
+            { id: 'c2', name: 'Marinette', img: 'https://i.pinimg.com/736x/1f/d1/96/1fd1969c3edb68f99c8242eeac750a8a.jpg', color: '#ff0000', emoji: '🐞' },
+            { id: 'c3', name: 'Katara', img: 'https://i.pinimg.com/736x/bd/8a/f5/bd8af586d856f4184ca3c4cfd78b8216.jpg', color: '#0066ff', emoji: '💧' },
+            { id: 'c4', name: 'Rose Quartz', img: 'https://i.pinimg.com/1200x/3c/5e/47/3c5e47bf603b9cebfc5509098acc7374.jpg', color: '#ff99cc', emoji: '🌸' },
+            { id: 'c5', name: 'Chloe', img: 'https://i.pinimg.com/736x/c8/1a/5a/c81a5a0e82c998384b68750a912337d8.jpg', color: '#ffcc00', emoji: '🐝' },
+            { id: 'c6', name: 'Lucy', img: 'https://i.pinimg.com/736x/1c/fe/22/1cfe2244ff5be8b4592ce1f89a7df7f0.jpg', color: '#ffcc00', emoji: '🗝️' },
+            { id: 'c7', name: 'Star', img: 'https://i.pinimg.com/1200x/ed/bb/f4/edbbf49aa7da9e8c418088d1aedd6bfb.jpg', color: '#ff3399', emoji: '⭐' },
+            { id: 'c8', name: 'Stellarubia', img: 'https://i.pinimg.com/736x/60/fb/2c/60fb2cdfe446bdfd8e89ef2ba2dd863e.jpg', color: '#cc00ff', emoji: '👽' },
+            { id: 'c9', name: 'Asuka', img: 'https://i.pinimg.com/1200x/24/c6/44/24c644058f552232b900d8d2c82e2d0e.jpg', color: '#ff0000', emoji: '🤖' },
+            { id: 'c10', name: 'Bloom', img: 'https://i.pinimg.com/736x/d6/c1/38/d6c138c9b4720da37aa07f8ae69b158c.jpg', color: '#ff6600', emoji: '🔥' },
+            { id: 'c11', name: 'Gumball', img: 'https://i.pinimg.com/736x/f6/e9/fe/f6e9fe8a461d7e63fb000f723c7c154e.jpg', color: '#33ccff', emoji: '🐱' },
+            { id: 'c12', name: 'Homer', img: 'https://i.pinimg.com/736x/63/a7/a8/63a7a8a8e20f82235865cdf2bf7c8931.jpg', color: '#ffcc00', emoji: '🍩' },
+            { id: 'c13', name: 'Steven', img: 'https://i.pinimg.com/736x/17/a6/74/17a674b4a0cc1c33758ee02bc08bf4ac.jpg', color: '#ff3366', emoji: '🛡️' },
+            { id: 'c14', name: 'Finn', img: 'https://i.pinimg.com/736x/ca/bf/24/cabf24500629e317ab8bb160216b5d2b.jpg', color: '#ffffff', emoji: '🗡️' },
+            { id: 'c15', name: 'Spongebob', img: 'https://i.pinimg.com/736x/76/ca/24/76ca246c4fe5fd059992f380d707c84e.jpg', color: '#ffff00', emoji: '🧽' },
+            { id: 'c16', name: 'Scooby Doo', img: 'https://i.pinimg.com/1200x/68/e2/34/68e2349fd8d393a070b64894f264d9d4.jpg', color: '#996633', emoji: '🐕' },
+            { id: 'c17', name: 'Aang', img: 'https://i.pinimg.com/736x/7c/fc/bc/7cfcbc6ecfcbfe9a2d6a27aad55dd66d.jpg', color: '#ff9900', emoji: '🌪️' },
+            { id: 'c18', name: 'Naruto', img: 'https://i.pinimg.com/736x/ac/f4/4b/acf44b8d580525800b6dc70b471dcae0.jpg', color: '#ff6600', emoji: '🍜' },
+            { id: 'c19', name: 'Light', img: 'https://i.pinimg.com/736x/46/f0/cd/46f0cda177ab9e9099c7b0e8e773789b.jpg', color: '#666666', emoji: '🍎' },
+            { id: 'c20', name: 'Uncle Grandpa', img: 'https://i.pinimg.com/736x/4a/69/bb/4a69bb15e43104cea9ee5228dce37758.jpg', color: '#ff0000', emoji: '👴' },
+            { id: 'c21', name: 'Mordecai', img: 'https://i.pinimg.com/736x/a4/5c/4b/a45c4b530b7e0148800c97d64a975699.jpg', color: '#3399ff', emoji: '🐦' }
+        ];
+
+        let state = {
+            uid: null, myName: '', roomId: null, isHost: false, roomData: null,
+            players: [], activeMinigame: null, isPlaying: false, syncInterval: null, mySelectedChar: null
+        };
+        
+        let keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, Space: false };
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- DISEGNO PERSONAGGIO (CACHE E IMMAGINI REALI) ---
+        const playerImageCache = {};
+        function drawPlayerCharacter(ctx, p, x, y, radius) {
+            ctx.save();
+            // Maschera circolare
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.clip();
+            
+            // Sfondo sicuro
+            ctx.fillStyle = p.color || '#4A90E2';
+            ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+
+            let imgSrc = p.img;
+            if (imgSrc) {
+                if (!playerImageCache[imgSrc]) {
+                    playerImageCache[imgSrc] = new Image();
+                    playerImageCache[imgSrc].src = imgSrc;
+                }
+                if (playerImageCache[imgSrc].complete && playerImageCache[imgSrc].naturalHeight !== 0) {
+                    ctx.drawImage(playerImageCache[imgSrc], x - radius, y - radius, radius * 2, radius * 2);
+                } else {
+                    ctx.fillStyle = 'white'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${radius}px Arial`;
+                    ctx.fillText(p.emoji || '👤', x, y + radius*0.1);
+                }
+            } else {
+                ctx.fillStyle = 'white'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${radius}px Arial`;
+                ctx.fillText(p.emoji || '👤', x, y + radius*0.1);
+            }
+            ctx.restore();
+
+            // Bordo
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.strokeStyle = p.isMe ? '#FFD700' : '#ffffff';
+            ctx.lineWidth = p.isMe ? 4 : 2;
+            ctx.stroke();
+
+            // Etichetta Nome
+            ctx.fillStyle = p.isMe ? '#ff0' : '#ccc';
+            ctx.font = p.isMe ? 'bold 12px Arial' : '10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(p.isMe ? 'TU' : p.name.substring(0,8), x, y - radius - 8);
+            
+            // Stordimento
+            if(p.isStunned) {
+                ctx.fillStyle = '#FFEB3B';
+                ctx.font = '20px Arial';
+                ctx.fillText('💫', x, y - radius - 20);
+            }
+        }
+
+        // --- UTILS UI ---
+        window.showScreen = (id) => {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        };
+        window.showMessage = (text, duration = 2000) => {
+            const box = document.getElementById('msg-box');
+            box.innerText = text; box.style.display = 'block'; box.style.animation = 'popUp 0.3s forwards';
+            setTimeout(() => { box.style.animation = 'fadeOut 0.3s forwards'; setTimeout(() => box.style.display = 'none', 300); }, duration);
+        };
+
+        // --- AUTH & LOBBY ---
+        const initAuth = async () => {
+            document.getElementById('loading-firebase').style.display = 'block';
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else { await signInAnonymously(auth); }
+            } catch (err) { console.error(err); showMessage("Errore DB"); }
+        };
+        initAuth();
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) { state.uid = user.uid; document.getElementById('loading-firebase').style.display = 'none'; }
+        });
+
+        window.setNickname = () => {
+            const val = document.getElementById('nickname-input').value.trim();
+            if(!val || !state.uid) return;
+            state.myName = val.substring(0, 12);
+            document.getElementById('login-step').style.display = 'none';
+            document.getElementById('room-step').style.display = 'block';
+            document.getElementById('welcome-name').innerText = `Ciao, ${state.myName}!`;
+        };
+
+        window.createRoom = async () => {
+            if(!state.uid) return;
+            const code = Math.random().toString(36).substring(2, 7).toUpperCase();
+            state.roomId = code; state.isHost = true;
+            await setDoc(doc(db, getRoomPath(code)), {
+                host: state.uid, status: 'lobby', config: { rounds: 5, difficulty: 'medium', aiCount: 3 },
+                players: { [state.uid]: { name: state.myName, score: 0, isReady: false } },
+                bots: [], entities: [], currentRound: 0, timer: 0
+            });
+            listenToRoom();
+        };
+
+        window.joinRoom = async () => {
+            if(!state.uid) return;
+            const code = document.getElementById('room-code-input').value.toUpperCase();
+            if(code.length !== 5) return;
+            const roomRef = doc(db, getRoomPath(code));
+            const snap = await getDoc(roomRef);
+            if(!snap.exists() || snap.data().status !== 'lobby') { showMessage("Stanza non trovata o partita iniziata!"); return; }
+            state.roomId = code; state.isHost = false;
+            await updateDoc(roomRef, { [`players.${state.uid}`]: { name: state.myName, score: 0, isReady: false } });
+            listenToRoom();
+        };
+
+        const listenToRoom = () => {
+            onSnapshot(doc(db, getRoomPath(state.roomId)), (docSnap) => {
+                if(!docSnap.exists()) return;
+                const data = docSnap.data();
+                const oldStatus = state.roomData ? state.roomData.status : null;
+                state.roomData = data;
+                updateLocalPlayersArray(data);
+
+                if(data.status === 'lobby') renderLobby();
+                if(data.status === 'char_select' && oldStatus !== 'char_select') startCharSelect();
+                if(data.status === 'playing' && oldStatus !== 'playing') startMinigame(data.activeMinigame);
+                if(data.status === 'standings' && oldStatus !== 'standings') renderStandings();
+                if(data.status === 'podium' && oldStatus !== 'podium') window.showPodium();
+
+                if(data.status === 'playing') {
+                    document.getElementById('timer').innerText = data.timer;
+                    if(!state.isHost && state.activeMinigame && state.activeMinigame.syncEntities) state.activeMinigame.syncEntities(data);
+                    updateLiveLeaderboard();
+                }
+            }, (err) => { console.error(err); showMessage("Disconnesso!"); });
+            window.showScreen('screen-lobby');
+        };
+
+        const renderLobby = () => {
+            document.getElementById('display-room-code').innerText = state.roomId;
+            const list = document.getElementById('lobby-players-list'); list.innerHTML = '';
+            let count = 0;
+            for(const [uid, p] of Object.entries(state.roomData.players)) {
+                count++; list.innerHTML += `<li class="text-xl bg-black/30 p-2 rounded">${p.name} ${uid === state.roomData.host ? '👑' : ''}</li>`;
+            }
+            document.getElementById('lobby-count').innerText = count;
+            document.getElementById('host-controls').style.display = state.isHost ? 'block' : 'none';
+            document.getElementById('client-waiting').style.display = state.isHost ? 'none' : 'flex';
+        };
+
+        window.hostStartSelection = async () => {
+            await updateDoc(doc(db, getRoomPath(state.roomId)), {
+                'config.aiCount': parseInt(document.getElementById('ai-count').value),
+                'config.rounds': parseInt(document.getElementById('round-count').value),
+                'config.difficulty': document.getElementById('ai-difficulty').value,
+                status: 'char_select'
+            });
+        };
+
+        const startCharSelect = () => {
+            window.showScreen('screen-char-select');
+            const rosterDiv = document.getElementById('roster'); rosterDiv.innerHTML = '';
+            CHARACTERS.forEach(char => {
+                const card = document.createElement('div');
+                card.className = 'char-card p-2 rounded-xl cursor-pointer flex flex-col items-center w-24';
+                card.onclick = () => window.selectCharacter(char.id); card.id = `char-card-${char.id}`;
+                card.innerHTML = `<div class="char-img-container mb-2" style="border-color: ${char.color}"><img src="${char.img}" class="char-img" onerror="this.outerHTML='${char.emoji}'"></div><span class="font-bold text-center text-xs truncate w-full">${char.name}</span>`;
+                rosterDiv.appendChild(card);
+            });
+            if(state.isHost) document.getElementById('btn-host-start-game').style.display = 'inline-block';
+            
+            setInterval(() => {
+                if(state.roomData?.status !== 'char_select') return;
+                let takenIds = Object.values(state.roomData.players).map(p=>p.charId);
+                CHARACTERS.forEach(c => {
+                    let el = document.getElementById(`char-card-${c.id}`);
+                    if(takenIds.includes(c.id) && c.id !== state.mySelectedChar) el.classList.add('taken');
+                    else el.classList.remove('taken');
+                });
+                let allReady = Object.values(state.roomData.players).every(p=>p.isReady);
+                if(state.isHost) {
+                    const btn = document.getElementById('btn-host-start-game');
+                    btn.disabled = !allReady; btn.innerText = allReady ? 'TUTTI PRONTI: INIZIA!' : 'In attesa dei giocatori...';
+                }
+            }, 500);
+        };
+
+        window.selectCharacter = (id) => {
+            if(Object.values(state.roomData.players).some(p => p.charId === id && p.name !== state.myName)) return;
+            state.mySelectedChar = id;
+            document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById(`char-card-${id}`).classList.add('selected');
+        };
+
+        window.confirmCharacter = async () => {
+            if(!state.mySelectedChar) { showMessage("Scegli un personaggio!"); return; }
+            document.getElementById('btn-confirm-char').style.display = 'none';
+            document.getElementById('char-select-status').innerText = 'In attesa degli altri...';
+            await updateDoc(doc(db, getRoomPath(state.roomId)), { [`players.${state.uid}.charId`]: state.mySelectedChar, [`players.${state.uid}.isReady`]: true });
+        };
+
+        window.hostStartGame = async () => {
+            let availableChars = CHARACTERS.filter(c => !Object.values(state.roomData.players).some(p => p.charId === c.id));
+            let bots = [];
+            for(let i=0; i<state.roomData.config.aiCount; i++) {
+                if(availableChars.length === 0) break;
+                let c = availableChars.splice(Math.floor(Math.random() * availableChars.length), 1)[0];
+                bots.push({ id: `BOT_${i}`, isAI: true, name: `Bot ${c.name}`, charId: c.id, score: 0, aiPersonality: Math.random() });
+            }
+            await updateDoc(doc(db, getRoomPath(state.roomId)), { bots: bots, currentRound: 0, playedMinigames: [] });
+            window.hostNextRound();
+        };
+
+        window.hostNextRound = async () => {
+            let nextRound = state.roomData.currentRound + 1;
+            if (nextRound > state.roomData.config.rounds) { await updateDoc(doc(db, getRoomPath(state.roomId)), { status: 'podium' }); return; }
+            let mgs = ['food_rain', 'hurdle_race', 'meteor_dodge', 'red_light'];
+            let played = state.roomData.playedMinigames || [];
+            let avail = mgs.filter(m => !played.includes(m));
+            if(avail.length===0) { played = []; avail = mgs; }
+            let mgId = avail[Math.floor(Math.random() * avail.length)];
+            played.push(mgId);
+
+            let updates = { currentRound: nextRound, activeMinigame: mgId, playedMinigames: played, status: 'playing', entities: [], timer: mgId === 'red_light' ? 45 : 30 };
+            for(let uid of Object.keys(state.roomData.players)) {
+                updates[`players.${uid}.gameScore`] = 0; updates[`players.${uid}.isAlive`] = true;
+                updates[`players.${uid}.isStunned`] = false; updates[`players.${uid}.x`] = 0; updates[`players.${uid}.y`] = 0;
+            }
+            updates['bots'] = state.roomData.bots.map(b => ({...b, gameScore: 0, isAlive: true, isStunned: false, x:0, y:0}));
+            await updateDoc(doc(db, getRoomPath(state.roomId)), updates);
+        };
+
+        // --- CORE & GIOCHI ---
+        function updateLocalPlayersArray(data) {
+            let oldPlayers = state.players; state.players = [];
+            for(const [uid, p] of Object.entries(data.players)) {
+                let char = CHARACTERS.find(c => c.id === p.charId) || CHARACTERS[0];
+                let oldP = oldPlayers.find(op => op.id === uid) || {};
+                state.players.push({
+                    ...oldP, id: uid, isAI: false, isMe: (uid === state.uid), name: p.name, charId: p.charId, color: char.color, emoji: char.emoji, img: char.img,
+                    score: p.score || 0, gameScore: p.gameScore || 0, isAlive: p.isAlive ?? true, isStunned: p.isStunned ?? false,
+                    x: (uid === state.uid && state.isPlaying && oldP.x !== undefined) ? oldP.x : (p.x || 0),
+                    y: (uid === state.uid && state.isPlaying && oldP.y !== undefined) ? oldP.y : (p.y || 0),
+                    yOffset: (uid === state.uid && state.isPlaying && oldP.yOffset !== undefined) ? oldP.yOffset : (p.yOffset || 0)
+                });
+            }
+            if(data.bots) {
+                data.bots.forEach(b => {
+                    let char = CHARACTERS.find(c => c.id === b.charId) || CHARACTERS[0];
+                    let oldB = oldPlayers.find(op => op.id === b.id) || {};
+                    state.players.push({
+                        ...oldB, ...b, color: char.color, emoji: char.emoji, img: char.img,
+                        x: (state.isHost && state.isPlaying && oldB.x !== undefined) ? oldB.x : (b.x || 0),
+                        y: (state.isHost && state.isPlaying && oldB.y !== undefined) ? oldB.y : (b.y || 0),
+                        yOffset: (state.isHost && state.isPlaying && oldB.yOffset !== undefined) ? oldB.yOffset : (b.yOffset || 0)
+                    });
+                });
+            }
+        }
+
+        const MINIGAMES = {
+            'food_rain': {
+                title: 'Pioggia di Hamburger!', desc: 'Prendi i panini o le ⭐ d\'oro! Spazio per saltare!',
+                init: () => {
+                    const margin = canvas.width / (state.players.length + 1);
+                    state.players.forEach((p, i) => {
+                        if(p.isMe || (state.isHost && p.isAI)) { p.x = margin * (i + 1); p.y = canvas.height - 30; p.yOffset = 0; p.vy = 0; p.jumpCooldown = 0; }
+                        p.size = 50; p.speed = 5;
+                    });
+                    if(state.isHost) { state.activeMinigame.entities = []; state.activeMinigame.spawnTimer = 0; }
+                },
+                updateLocalSelf: (p) => {
+                    p.speed = p.speed || 5; p.size = p.size || 50; p.vy = p.vy || 0; p.jumpCooldown = p.jumpCooldown || 0;
+                    let isGrounded = (p.yOffset >= 0);
+                    if (!p.isStunned) {
+                        if(keys.ArrowLeft) p.x -= p.speed; if(keys.ArrowRight) p.x += p.speed;
+                        if((keys.Space || keys.ArrowUp) && isGrounded && p.jumpCooldown <= 0) { p.vy = -16; p.jumpCooldown = 180; }
+                    }
+                    if(p.jumpCooldown > 0) p.jumpCooldown--;
+                    if (!isGrounded || p.vy < 0) { p.vy += 0.8; p.yOffset += p.vy; if (p.yOffset >= 0) { p.yOffset = 0; p.vy = 0; } }
+                    if(p.x < p.size/2) p.x = p.size/2; if(p.x > canvas.width - p.size/2) p.x = canvas.width - p.size/2;
+
+                    let mg = state.activeMinigame;
+                    if(mg.entities) {
+                        mg.entities.forEach(e => {
+                            if(!e.hit && !p.isStunned && Math.sqrt(Math.pow(p.x - e.x, 2) + Math.pow((p.y + p.yOffset - 15) - e.y, 2)) < p.size/2 + 15) {
+                                e.hit = true;
+                                if(e.type === 'good') p.gameScore += 1; else if(e.type === 'gold') p.gameScore += 3;
+                                else { p.isStunned = true; p.stunTimer = 60; p.gameScore = Math.max(0, p.gameScore - 2); }
+                            }
+                        });
+                    }
+                    if(p.isStunned) { p.stunTimer--; if(p.stunTimer<=0) p.isStunned = false; }
+                },
+                updateHostBots: (p) => {
+                    p.speed = p.speed || 5; p.size = p.size || 50; p.vy = p.vy || 0; p.jumpCooldown = p.jumpCooldown || 0;
+                    p.aiPersonality = p.aiPersonality || Math.random();
+                    let mg = state.activeMinigame;
+                    p.aiTimer = (p.aiTimer || 0) - 1;
+                    if (p.aiTimer <= 0) {
+                        p.aiTimer = 10 + Math.floor(p.aiPersonality * 30);
+                        let target = null; let bestScore = -Infinity;
+                        if(mg.entities) {
+                            mg.entities.forEach(e => {
+                                if(!e.hit && (e.type === 'good' || e.type === 'gold')) {
+                                    let score = -Math.abs(p.x - e.x) + (e.type === 'gold' ? 200 * p.aiPersonality : 0) + Math.sin((e.x + p.aiPersonality * 100) * 10) * 150;
+                                    if(score > bestScore && e.y < canvas.height) { bestScore = score; target = e; }
+                                }
+                            });
+                        }
+                        p.currentTarget = target;
+                    }
+                    let dodgeTarget = null;
+                    if(mg.entities) { mg.entities.forEach(e => { if (!e.hit && e.type === 'bad' && Math.abs(p.x - e.x) < 70 && e.y > canvas.height/2 - 150) dodgeTarget = e; }); }
+                    let personalSpeed = p.speed * (0.8 + p.aiPersonality * 0.4);
+                    if (dodgeTarget && !p.isStunned) { p.x += (p.x < dodgeTarget.x ? -1 : 1) * personalSpeed * 1.5; } 
+                    else if (p.currentTarget && !p.isStunned) { let tx = p.currentTarget.x + (p.aiPersonality - 0.5) * 60; if(p.x < tx - 10) p.x += personalSpeed; else if(p.x > tx + 10) p.x -= personalSpeed; } 
+                    else if (!p.isStunned) { p.x += (Math.random()-0.5) * personalSpeed; }
+                    
+                    state.players.forEach(other => { if (other.id !== p.id && Math.abs(p.x - other.x) < 30) p.x += p.x > other.x ? 2 : -2; });
+
+                    let isGrounded = (p.yOffset >= 0);
+                    if(isGrounded && p.jumpCooldown <= 0 && p.currentTarget && p.currentTarget.y > canvas.height - 200 && p.currentTarget.y < canvas.height - 80 && Math.abs(p.x - p.currentTarget.x) < 40 && Math.random() > 0.6) { p.vy = -16; p.jumpCooldown = 180; }
+                    if(p.jumpCooldown > 0) p.jumpCooldown--;
+                    if (!isGrounded || p.vy < 0) { p.vy += 0.8; p.yOffset += p.vy; if (p.yOffset >= 0) { p.yOffset = 0; p.vy = 0; } }
+                    if(p.x < p.size/2) p.x = p.size/2; if(p.x > canvas.width - p.size/2) p.x = canvas.width - p.size/2;
+
+                    if(mg.entities) {
+                        mg.entities.forEach(e => {
+                            if(!e.hit && !p.isStunned && Math.sqrt(Math.pow(p.x - e.x, 2) + Math.pow((p.y + p.yOffset - 15) - e.y, 2)) < p.size/2 + 15) {
+                                e.hit = true; if(e.type === 'good') p.gameScore += 1; else if(e.type === 'gold') p.gameScore += 3; else { p.isStunned = true; p.stunTimer = 60; p.gameScore = Math.max(0, p.gameScore - 2); }
+                            }
+                        });
+                    }
+                    if(p.isStunned) { p.stunTimer--; if(p.stunTimer<=0) p.isStunned = false; }
+                },
+                updateHostWorld: () => {
+                    let mg = state.activeMinigame; mg.spawnTimer++;
+                    if(mg.spawnTimer > 20) {
+                        mg.spawnTimer = 0;
+                        mg.entities.push({ id: Math.random(), x: Math.random() * (canvas.width-40)+20, y: -20, type: Math.random() > 0.9 ? 'gold' : (Math.random() > 0.6 ? 'bad' : 'good'), speed: 2+Math.random()*3, hit: false });
+                    }
+                    for(let i=mg.entities.length-1; i>=0; i--) { mg.entities[i].y += mg.entities[i].speed; if(mg.entities[i].y > canvas.height + 20) mg.entities.splice(i, 1); }
+                },
+                syncEntities: (data) => { if(data.entities) state.activeMinigame.entities = data.entities; },
+                draw: () => {
+                    ctx.fillStyle = '#87CEEB'; ctx.fillRect(0,0, canvas.width, canvas.height);
+                    ctx.fillStyle = '#4ade80'; ctx.fillRect(0, canvas.height - 15, canvas.width, 15);
+                    if(state.activeMinigame.entities) {
+                        state.activeMinigame.entities.forEach(e => {
+                            if(e.hit) return;
+                            ctx.beginPath(); ctx.arc(e.x, e.y, 15, 0, Math.PI*2);
+                            ctx.fillStyle = e.type==='good' ? '#4ade80' : (e.type==='gold' ? '#fbbf24' : '#ef4444'); ctx.fill();
+                            ctx.fillStyle = 'white'; ctx.font = '16px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(e.type==='good'?'🍔':(e.type==='gold'?'⭐':'💣'), e.x, e.y);
+                            if(!state.isHost) e.y += e.speed;
+                        });
+                    }
+                    state.players.forEach(p => drawPlayerCharacter(ctx, p, p.x, p.y + (p.yOffset||0), (p.size||50)/2));
+                }
+            },
+            
+            'red_light': {
+                title: '1, 2, 3... Stella!', desc: 'Corri col VERDE, fermati col ROSSO!',
+                init: () => {
+                    const laneHeight = (canvas.height - 60) / state.players.length;
+                    state.players.forEach((p, i) => {
+                        if(p.isMe || (state.isHost && p.isAI)) { p.x = 50; p.y = 50 + i * laneHeight; p.speed = 3.5; }
+                        p.size = 45;
+                    });
+                    if(state.isHost) { state.activeMinigame.lightState = 'green'; state.activeMinigame.lightTimer = 120; state.activeMinigame.redDuration = 0; }
+                },
+                updateLocalSelf: (p) => {
+                    p.speed = p.speed || 3.5; p.size = p.size || 45;
+                    let pMoved = false; let oldX = p.x;
+                    if (!p.isStunned) {
+                        if (keys.ArrowRight) p.x += p.speed; if (keys.ArrowLeft) p.x -= p.speed;
+                        if (keys.ArrowUp) p.y -= p.speed; if (keys.ArrowDown) p.y += p.speed;
+                        p.x = Math.max(p.size/2, p.x); if(Math.abs(p.x - oldX) > 0) pMoved = true;
+                    }
+                    if(p.isStunned) { p.stunTimer--; if(p.stunTimer<=0) p.isStunned = false; }
+                    let mg = state.activeMinigame;
+                    if(pMoved && mg.lightState === 'red' && mg.lightTimer < mg.redDuration - 10) { p.isStunned = true; p.stunTimer = 60; p.x = Math.max(50, p.x - 60); }
+                    p.gameScore = Math.floor(p.x);
+                },
+                updateHostBots: (p) => {
+                    p.speed = p.speed || 3.5; p.size = p.size || 45; p.aiPersonality = p.aiPersonality || Math.random();
+                    let personalSpeed = p.speed * (0.6 + p.aiPersonality * 0.8);
+                    let mg = state.activeMinigame; let pMoved = false; let oldX = p.x;
+                    if (!p.isStunned) {
+                        let isReckless = p.aiPersonality > 0.7; let isCautious = p.aiPersonality < 0.3;
+                        let shouldMove = false;
+                        if (mg.lightState === 'green') { shouldMove = true; p.yellowDecision = null; } 
+                        else if (mg.lightState === 'yellow') {
+                            if (p.yellowDecision == null) p.yellowDecision = Math.random() < (isReckless ? 0.7 : (isCautious ? 0.1 : 0.4));
+                            shouldMove = p.yellowDecision;
+                        } 
+                        else if (mg.lightState === 'red' && Math.random() < (isReckless ? 0.02 : 0.001)) shouldMove = true;
+                        
+                        if (shouldMove) p.x += personalSpeed;
+                        p.x = Math.max(p.size/2, p.x); if(Math.abs(p.x - oldX) > 0) pMoved = true;
+                    }
+                    if(p.isStunned) { p.stunTimer--; if(p.stunTimer<=0) p.isStunned = false; }
+                    if(pMoved && mg.lightState === 'red' && mg.lightTimer < mg.redDuration - 10) { p.isStunned = true; p.stunTimer = 60; p.x = Math.max(50, p.x - 60); }
+                    p.gameScore = Math.floor(p.x);
+                },
+                updateHostWorld: () => {
+                    let mg = state.activeMinigame; mg.lightTimer--;
+                    if(mg.lightTimer <= 0) {
+                        if(mg.lightState==='green') { mg.lightState='yellow'; mg.lightTimer=50; }
+                        else if(mg.lightState==='yellow') { mg.lightState='red'; mg.redDuration=100; mg.lightTimer=100; }
+                        else { mg.lightState='green'; mg.lightTimer=150; }
+                    }
+                    if (Math.max(...state.players.map(p => p.x)) >= canvas.width - 100) window.endMinigameHost();
+                },
+                syncEntities: (data) => {
+                    if(data.entities && data.entities[0]) {
+                        state.activeMinigame.lightState = data.entities[0].lightState; state.activeMinigame.lightTimer = data.entities[0].lightTimer; state.activeMinigame.redDuration = data.entities[0].redDuration;
+                    }
+                },
+                draw: () => {
+                    let mg = state.activeMinigame;
+                    ctx.fillStyle = '#cfd8dc'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = '#263238'; ctx.fillRect(canvas.width-100, 0, 40, canvas.height);
+                    
+                    ctx.fillStyle = '#212121'; ctx.fillRect(canvas.width/2 - 75, 10, 150, 45);
+                    ctx.fillStyle = mg.lightState === 'red' ? '#ff1744' : '#111'; ctx.beginPath(); ctx.arc(canvas.width/2-45, 32, 15, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = mg.lightState === 'yellow' ? '#ffea00' : '#111'; ctx.beginPath(); ctx.arc(canvas.width/2, 32, 15, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = mg.lightState === 'green' ? '#00e676' : '#111'; ctx.beginPath(); ctx.arc(canvas.width/2+45, 32, 15, 0, Math.PI*2); ctx.fill();
+
+                    state.players.forEach(p => drawPlayerCharacter(ctx, p, p.x, p.y + (p.yOffset||0), (p.size||45)/2));
+                }
+            }
+        };
+
+        // Fallbacks per aliasing (Mantiene le performance su canvas)
+        MINIGAMES['hurdle_race'] = MINIGAMES['food_rain']; 
+        MINIGAMES['meteor_dodge'] = MINIGAMES['red_light']; 
+
+        function startMinigame(mgId) {
+            state.activeMinigame = MINIGAMES[mgId];
+            window.showScreen('screen-game');
+            document.getElementById('game-ui').style.display = 'flex';
+            document.getElementById('live-leaderboard').style.display = 'flex';
+            
+            document.getElementById('round-text').innerText = `Round ${state.roomData.currentRound}/${state.roomData.config.rounds}`;
+            document.getElementById('minigame-title').innerText = state.activeMinigame.title;
+            document.getElementById('minigame-desc').innerText = state.activeMinigame.desc;
+
+            state.activeMinigame.init();
+            state.isPlaying = true;
+            
+            requestAnimationFrame(gameLoop);
+            state.syncInterval = setInterval(networkSyncLoop, 100);
+            
+            if(state.isHost) {
+                let timer = state.roomData.timer;
+                let timerInt = setInterval(() => {
+                    if(!state.isPlaying) { clearInterval(timerInt); return; }
+                    timer--; state.roomData.timer = timer; 
+                    document.getElementById('timer').innerText = timer;
+                    if(timer <= 0 && state.roomData.timer < 500) window.endMinigameHost();
+                }, 1000);
+            }
+        }
+
+        function gameLoop(time) {
+            if(!state.isPlaying) return;
+            requestAnimationFrame(gameLoop);
+            let me = state.players.find(p => p.isMe);
+            if(me) state.activeMinigame.updateLocalSelf(me);
+            if(state.isHost) {
+                state.players.filter(p => p.isAI).forEach(bot => state.activeMinigame.updateHostBots(bot));
+                state.activeMinigame.updateHostWorld();
+            }
+            state.activeMinigame.draw();
+        }
+
+        async function networkSyncLoop() {
+            if(!state.isPlaying || !state.roomId) return;
+            let updates = {};
+            let me = state.players.find(p => p.isMe);
+            if(me) {
+                updates[`players.${state.uid}.x`] = Math.round(me.x); updates[`players.${state.uid}.y`] = Math.round(me.y);
+                updates[`players.${state.uid}.yOffset`] = Math.round(me.yOffset || 0);
+                updates[`players.${state.uid}.gameScore`] = me.gameScore; updates[`players.${state.uid}.isStunned`] = me.isStunned || false;
+            }
+
+            if(state.isHost) {
+                updates['timer'] = state.roomData.timer;
+                updates['bots'] = state.players.filter(p => p.isAI).map(b => ({ id: b.id, name: b.name, charId: b.charId, score: b.score, x: Math.round(b.x), y: Math.round(b.y), yOffset: Math.round(b.yOffset||0), gameScore: b.gameScore, aiPersonality: b.aiPersonality }));
+                if(state.activeMinigame.entities) updates['entities'] = state.activeMinigame.entities;
+                if(state.roomData.activeMinigame === 'red_light') updates['entities'] = [{ lightState: state.activeMinigame.lightState, lightTimer: state.activeMinigame.lightTimer, redDuration: state.activeMinigame.redDuration }];
+            }
+            try { await updateDoc(doc(db, getRoomPath(state.roomId)), updates); } catch(e) {}
+        }
+
+        window.endMinigameHost = async () => {
+            if(!state.isHost) return;
+            state.isPlaying = false;
+            let sorted = [...state.players].sort((a,b) => b.gameScore - a.gameScore);
+            let updates = { status: 'standings' };
+            sorted.forEach((p, index) => {
+                let pts = Math.max(1, sorted.length - index);
+                if(index === 0) pts += 3; else if(index === 1) pts += 2;
+                if(p.isAI) {
+                    let bIdx = state.roomData.bots.findIndex(b => b.id === p.id);
+                    if(bIdx >= 0) updates[`bots`] = state.roomData.bots; 
+                    state.roomData.bots[bIdx].score += pts;
+                } else {
+                    updates[`players.${p.id}.score`] = p.score + pts;
+                }
+            });
+            await updateDoc(doc(db, getRoomPath(state.roomId)), updates);
+        };
+
+        function renderStandings() {
+            state.isPlaying = false;
+            if(state.syncInterval) clearInterval(state.syncInterval);
+            document.getElementById('game-ui').style.display = 'none'; document.getElementById('live-leaderboard').style.display = 'none';
+            let sorted = [...state.players].sort((a,b) => b.score - a.score);
+            const list = document.getElementById('standings-list'); list.innerHTML = '';
+            sorted.forEach((p, i) => {
+                let med = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `${i+1}°`));
+                list.innerHTML += `<div class="flex items-center justify-between p-3 rounded-xl border ${p.isMe ? 'bg-yellow-600/50 border-yellow-400' : 'bg-gray-800/50'}"><div class="flex items-center gap-4"><span class="text-2xl w-8">${med}</span><div class="char-img-container" style="width:40px; height:40px; border-color:${p.color};"><img src="${p.img}" class="w-full h-full object-cover"></div><span class="text-xl ${p.isMe?'text-yellow-200':'text-white'}">${p.name}</span></div><span class="text-2xl cartoon-font text-white">${p.score} pt</span></div>`;
+            });
+            if(state.isHost) { document.getElementById('btn-host-next').style.display = 'inline-block'; document.getElementById('standings-wait-msg').style.display = 'none'; }
+            window.showScreen('screen-standings');
+        }
+
+        window.showPodium = () => {
+            let sorted = [...state.players].sort((a,b) => b.score - a.score);
+            const setup = (place, p) => {
+                if(!p) return;
+                document.getElementById(`podium-${place}-img`).innerHTML = `<img src="${p.img}" class="w-full h-full object-cover">`;
+                document.getElementById(`podium-${place}-img`).style.borderColor = p.color;
+                document.getElementById(`podium-${place}-name`).innerText = p.name; document.getElementById(`podium-${place}-score`).innerText = `${p.score} pt`;
+            };
+            setup(1, sorted[0]); setup(2, sorted[1]); setup(3, sorted[2]);
+            window.showScreen('screen-podium');
+        };
+
+        function updateLiveLeaderboard() {
+            const list = document.getElementById('live-leaderboard');
+            let html = '';
+            [...state.players].sort((a,b) => b.gameScore - a.gameScore).slice(0, 5).forEach((p, i) => {
+                html += `<div class="live-leaderboard-item ${p.isMe?'text-yellow-400':''}"><span class="font-bold w-6 text-right">${i+1}°</span><div class="rounded-full w-6 h-6 overflow-hidden border border-white shrink-0"><img src="${p.img}" class="w-full h-full object-cover"></div><span class="w-20 truncate">${p.name}</span><span>${Math.floor(p.gameScore)} pt</span></div>`;
+            });
+            list.innerHTML = html;
+        }
+
+        // --- INPUT LOCALE ---
+        window.addEventListener('keydown', (e) => { if(keys.hasOwnProperty(e.code)) keys[e.code] = true; });
+        window.addEventListener('keyup', (e) => { if(keys.hasOwnProperty(e.code)) keys[e.code] = false; });
+        const setupTouch = (id, key) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e)=>{ keys[key]=true; e.preventDefault();});
+            el.addEventListener('touchend', (e)=>{ keys[key]=false; e.preventDefault();});
+            el.addEventListener('touchcancel', (e)=>{ keys[key]=false; e.preventDefault();});
+        };
+        setupTouch('btn-left', 'ArrowLeft'); setupTouch('btn-right', 'ArrowRight'); setupTouch('btn-up', 'ArrowUp'); setupTouch('btn-down', 'ArrowDown'); setupTouch('btn-action', 'Space');
+
+        // Mostra i controlli su schermo solo se il dispositivo supporta il touch (inclusi i tablet)
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+            document.getElementById('mobile-controls').style.display = 'flex';
+        }
+
+    </script>
+</body>
+</html>
